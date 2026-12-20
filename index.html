@@ -400,7 +400,7 @@ function render(k){nav();var v=$('#v');
  if(tab=='inv'){if(editId)invFill();calc()}if(tab=='jd')jcalc();if(tab=='gold')gcalc();if(!k)window.scrollTo(0,0);if(tab=='inv'&&editSec){var se=$('#'+editSec);if(se)se.scrollIntoView();editSec=''}if(tab=='gold'&&gEid)gFill();if((tab=='pcs'||tab=='cash')&&pEid)pFill()}
 function img(f,cb){var r=new FileReader();r.onload=()=>{var i=new Image();i.onload=()=>{var s=Math.min(1,520/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);cb(c.toDataURL('image/jpeg',.5))};i.src=r.result};r.readAsDataURL(f)}
 document.addEventListener('click',e=>{var t=e.target.closest('button,[data-go]');if(!t)return;
- if(t.dataset.lo){sb.auth.signOut().then(()=>location.reload())}
+ if(t.dataset.lo){var dn=diff().n,go=function(){if(!dn)try{localStorage.removeItem(LK)}catch(e){}(sb?sb.auth.signOut():Promise.resolve()).catch(function(){}).then(function(){location.reload()})};if(dn)ask('فيه '+dn+' تغيير لسه ما اترفعش للسيرفر وهيفضل على الجهاز. تخرج؟',go);else go()}
  else if(t.dataset.mig){S.clients=LOCAL.clients;S.inv=LOCAL.inv;S.gold=LOCAL.gold;S.cash=LOCAL.cash;S.tr=LOCAL.tr;S.ex=LOCAL.ex||[];S.price=LOCAL.price||0;save();render();say('جارى نقل البيانات للسحابة...')}
  else if(t.dataset.dc){delC(t.dataset.dc)}
  else if(t.dataset.rg){var rg=t.dataset.rg;if(rg=='t'){gf=gt=today();gA=0}else if(rg=='m'){gf=today().slice(0,7)+'-01';gt=today();gA=0}else gA=1;render(1)}
@@ -514,46 +514,79 @@ document.addEventListener('focusin',e=>{if(e.target.classList&&e.target.classLis
 document.addEventListener('focusout',e=>{if(e.target.classList&&e.target.classList.contains('ac'))setTimeout(()=>{acl.style.display='none'},250)});
 window.addEventListener('scroll',e=>{if(e.target===acl)return;if(acT&&document.activeElement===acT)acShow(acT);else acl.style.display='none'},true);
 if(window.visualViewport)window.visualViewport.addEventListener('resize',()=>{if(acT&&document.activeElement===acT)acShow(acT)});
-var CK=['clients','inv','gold','cash','tr','ex','jd','pl','tb'],EM='@shop.example.com',sb=null,DB=null,ME=null,ADMIN=0,UN='',RD={},shadow={},LOG=[],PN={},SP=0,Q=Promise.resolve();
+var CK=['clients','inv','gold','cash','tr','ex','jd','pl','tb','mt','rv','wd'],EM='@shop.example.com',sb=null,DB=null,ME=null,ADMIN=0,UN='',RD={},shadow={},LOG=[],PN={},SP=0,Q=Promise.resolve();
 function ready(){return RD.all}
 function refresh(){var a=document.activeElement,ty=a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName);if(['inv','addc','bk','jd','pl','pl18'].indexOf(tab)<0&&tab.indexOf('eg:')!=0&&!ty)render(1)}
 function dsc(c,x){var v='';try{if(c=='clients')v='عميل: '+x.name;else if(c=='inv')v='فاتورة '+nm(x.cid)+' ('+x.date+')';else if(c=='gold')v=(CATS[x.cat]||'دهب')+' '+(x.dir=='in'?'دخول':'خروج')+' '+fmt(x.w,3)+' جم'+(x.who?' - '+x.who:'');else if(c=='cash')v='نقدى '+(x.dir=='in'?'دخول':'خروج')+' '+fmt(x.amt)+(x.who?' - '+x.who:'');else if(c=='rv')v='مستلم تحويلات: '+(x.name||x.ph);else if(c=='wd')v='سحب تحويلات '+fmt(x.amt);else if(c=='mt')v='تحويل '+nm(x.cid)+' '+fmt(x.amt)+' '+(x.mth||'')+(x.st=='done'?' (اتأكد)':' (معلق)');else if(c=='ex')v='مصروف دفتر 18: '+fmt(x.amt)+(x.note?' - '+x.note:'');else if(c=='cfg')v='سعر الدهب: '+fmt(x.price);else if(c=='tb')v='سلة المحذوفات: '+(x.label||'');else if(c=='pl')v='تشغيل '+x.date+': '+fmt(x.b,3)+' ← '+fmt(x.a,3)+' جم';else if(c=='jd')v='جرد '+x.date+': '+fmt((x.rows||[]).reduce((s,r)=>s+r.w*r.f/875,0),3)+' جم عيار 21';else v='حوالة '+fmt(x.w,3)+' جم '+nm(x.from)+' ← '+(x.to?nm(x.to):x.toName)}catch(e){}return v}
-function syncUp(){Q=Q.then(run).catch(e=>say('تعذر الحفظ: '+((e&&e.message)||'')))}
-async function run(){if(!DB||!ready())return;var sets=[],dels={};
- CK.forEach(c=>{var cur={};S[c].forEach(x=>{cur[x.id]=1;var j=JSON.stringify(x);if(shadow[c][x.id]!==j)sets.push({col:c,id:String(x.id),data:x,j:j})});
-  Object.keys(shadow[c]).forEach(id=>{if(!cur[id])(dels[c]=dels[c]||[]).push(id)})});
+var OFFLINE=0,SYNCING=0,LASTN=0,syncing=0,again=0,SUBD=0,warnedE=0,lt=0,lq=0,LK='gshop_cache_v1';
+function hs(str){var h1=0xdeadbeef,h2=0x41c6ce57;for(var i=0,ch;i<str.length;i++){ch=str.charCodeAt(i);h1=Math.imul(h1^ch,2654435761);h2=Math.imul(h2^ch,1597334677)}h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return(4294967296*(2097151&h2)+(h1>>>0)).toString(36)}
+function diff(){var sets=[],dels={},n=0;
+ CK.forEach(function(c){var cur={};(S[c]||[]).forEach(function(x){cur[x.id]=1;var j=hs(JSON.stringify(x));if(shadow[c][x.id]!==j)sets.push({col:c,id:String(x.id),data:x,j:j})});
+  Object.keys(shadow[c]).forEach(function(id){if(!cur[id]){(dels[c]=dels[c]||[]).push(id);n++}})});
  if(S.price!=SP)sets.push({col:'cfg',id:'main',data:{price:S.price},j:null});
- for(var i=0;i<sets.length;i+=200){var ch=sets.slice(i,i+200),r=await sb.from('records').upsert(ch.map(x=>({col:x.col,id:x.id,data:x.data})));if(r.error)throw r.error;ch.forEach(x=>{if(x.col=='cfg')SP=S.price;else shadow[x.col][x.data.id]=x.j})}
- for(var c of Object.keys(dels)){for(var k=0;k<dels[c].length;k+=100){var ids=dels[c].slice(k,k+100),r2=await sb.from('records').delete().eq('col',c).in('id',ids);if(r2.error)throw r2.error;ids.forEach(id=>{delete shadow[c][id]})}}}
-async function loadAll(){var all=[],from=0,n=1000;
+ return{sets:sets,dels:dels,n:sets.length+n}}
+function syncUI(){var b=$('#syncb');if(!b){b=document.createElement('div');b.id='syncb';b.style.cssText='position:fixed;bottom:8px;left:8px;z-index:60;padding:6px 10px;border-radius:10px;font-size:13px;color:#fff;display:none;pointer-events:none';document.body.appendChild(b)}
+ var off=OFFLINE||!navigator.onLine;
+ if(off){b.style.background='#b3261e';b.textContent='🔴 غير متصل'+(LASTN?' · '+LASTN+' تغيير مستني الرفع':' · شغال على نسخة الجهاز');b.style.display='block'}
+ else if(LASTN||SYNCING&&LASTN){b.style.background='#9a6b00';b.textContent='🟡 بيرفع '+LASTN+' تغيير...';b.style.display='block'}
+ else b.style.display='none'}
+function markOff(e){OFFLINE=1;if(e&&!warnedE){var m=String((e&&e.message)||e);if(/JWT|permission|policy|42501|401|403/i.test(m)||(e&&e.code=='42501')){warnedE=1;say('مفيش صلاحية للرفع. شوف تفعيل الحساب. التغييرات متخزنة على الجهاز.')}}syncUI()}
+function lsSaveSoon(){clearTimeout(lt);lt=setTimeout(lsSave,250)}
+function lsSave(){if(!ME||!ready())return;try{localStorage.setItem(LK,JSON.stringify({uid:ME,un:UN,admin:ADMIN,pn:PN,S:S,shadow:shadow,SP:SP}))}catch(e){if(!lq){lq=1;say('مساحة التخزين على الجهاز مش كفاية، الشغل أوفلاين ممكن ميتحفظش')}}}
+function lsLoad(id){try{var c=JSON.parse(localStorage.getItem(LK)||'null');return c&&c.uid==id?c:null}catch(e){return null}}
+function tfetch(u,o){var c=new AbortController(),t=setTimeout(function(){c.abort()},20000);o=o||{};if(!o.signal)o=Object.assign({},o,{signal:c.signal});return fetch(u,o).finally(function(){clearTimeout(t)})}
+function syncUp(){lsSaveSoon();if(syncing){again=1;return}syncing=1;SYNCING=1;
+ run().then(function(){if(LASTN==0)OFFLINE=0}).catch(markOff).then(function(){syncing=0;SYNCING=0;syncUI();if(again){again=0;syncUp()}})}
+async function syncNow(){if(syncing){again=1;return}syncing=1;SYNCING=1;syncUI();
+ try{await run();OFFLINE=0;if(diff().n==0){var ok=await loadAll(true);if(ok){subRT();lsSave();refresh()}}}catch(e){markOff(e)}
+ syncing=0;SYNCING=0;syncUI();if(again){again=0;syncUp()}}
+function offTick(){if(!DB)return;if(!sb){if(navigator.onLine&&!window.__rl){window.__rl=1;location.reload()}return}if((OFFLINE||LASTN>0)&&navigator.onLine)syncNow()}
+async function run(){if(!DB||!sb||!ready())return;var d=diff();LASTN=d.n;syncUI();if(!d.n)return;if(!navigator.onLine)throw new Error('offline');
+ var sets=d.sets,dels=d.dels;
+ for(var i=0;i<sets.length;i+=200){var ch=sets.slice(i,i+200),r=await sb.from('records').upsert(ch.map(function(x){return{col:x.col,id:x.id,data:x.data}}));if(r.error)throw r.error;ch.forEach(function(x){if(x.col=='cfg')SP=S.price;else shadow[x.col][x.data.id]=x.j})}
+ for(var c of Object.keys(dels)){for(var k=0;k<dels[c].length;k+=100){var ids=dels[c].slice(k,k+100),r2=await sb.from('records').delete().eq('col',c).in('id',ids);if(r2.error)throw r2.error;ids.forEach(function(id){delete shadow[c][id]})}}
+ LASTN=diff().n;lsSaveSoon()}
+async function loadAll(safe){var all=[],from=0,n=1000;
  for(;;){var r=await sb.from('records').select('col,id,data').order('col').order('id').range(from,from+n-1);if(r.error)throw r.error;all=all.concat(r.data);if(r.data.length<n)break;from+=n}
- CK.forEach(c=>{S[c]=[];shadow[c]={}});
- all.forEach(x=>{if(x.col=='cfg'){S.price=+(x.data||{}).price||0;SP=S.price}else if(S[x.col]&&Array.isArray(S[x.col])){S[x.col].push(x.data);shadow[x.col][x.data.id]=JSON.stringify(x.data)}});RD.all=1}
+ if(safe&&diff().n>0)return false;
+ CK.forEach(function(c){S[c]=[];shadow[c]={}});
+ all.forEach(function(x){if(x.col=='cfg'){S.price=+(x.data||{}).price||0;SP=S.price}else if(S[x.col]&&Array.isArray(S[x.col])){S[x.col].push(x.data);shadow[x.col][x.data.id]=hs(JSON.stringify(x.data))}});RD.all=1;LASTN=0;return true}
 function apply(p){var c,n=p.new,o=p.old;
- if(p.eventType=='DELETE'){c=o.col;if(shadow[c]){S[c]=S[c].filter(x=>String(x.id)!=String(o.id));delete shadow[c][o.id]}}
- else{c=n.col;if(c=='cfg'){S.price=+(n.data||{}).price||0;SP=S.price}else if(shadow[c]){var d=n.data,k=S[c].findIndex(x=>String(x.id)==String(d.id));if(k<0)S[c].push(d);else S[c][k]=d;shadow[c][d.id]=JSON.stringify(d)}}
- refresh()}
-async function loadLog(){if(!ADMIN)return;var r=await sb.from('audit_log').select('*').order('ts',{ascending:false}).limit(300);if(!r.error)LOG=r.data}
-async function start(u){ME=u.id;DB=sb;
- var pf=await sb.from('profiles').select('id,username,display_name,is_admin,active');
- (pf.data||[]).forEach(p=>{PN[p.id]=p.display_name||p.username;if(p.id==ME){ADMIN=p.is_admin?1:0;UN=PN[p.id]}});
- var me=(pf.data||[]).find(p=>p.id==ME);if(!me||!me.active){$('#lg').style.display='grid';$('#lgm').textContent='الحساب لسه مش مفعل. اطلب من المدير يفعله.';await sb.auth.signOut();return}
+ if(p.eventType=='DELETE'){c=o.col;if(shadow[c]){var cu=S[c].find(function(x){return String(x.id)==String(o.id)});if(cu&&shadow[c][o.id]!==hs(JSON.stringify(cu)))return;S[c]=S[c].filter(function(x){return String(x.id)!=String(o.id)});delete shadow[c][o.id]}}
+ else{c=n.col;if(c=='cfg'){if(S.price!=SP)return;S.price=+(n.data||{}).price||0;SP=S.price}else if(shadow[c]){var d=n.data,k=S[c].findIndex(function(x){return String(x.id)==String(d.id)});if(k>=0&&shadow[c][d.id]!==hs(JSON.stringify(S[c][k])))return;if(k<0)S[c].push(d);else S[c][k]=d;shadow[c][d.id]=hs(JSON.stringify(d))}}
+ lsSaveSoon();refresh()}
+async function loadLog(){if(!ADMIN||!sb)return;var r=await sb.from('audit_log').select('*').order('ts',{ascending:false}).limit(300);if(!r.error)LOG=r.data}
+function subRT(){if(SUBD||!sb||!ME)return;SUBD=1;try{sb.channel('rec').on('postgres_changes',{event:'*',schema:'public',table:'records'},apply).subscribe();if(ADMIN)sb.channel('aud').on('postgres_changes',{event:'INSERT',schema:'public',table:'audit_log'},function(p){LOG.unshift(p.new);LOG=LOG.slice(0,300);if(tab=='log')refresh()}).subscribe()}catch(e){SUBD=0}}
+function restoreC(C){CK.forEach(function(c){S[c]=(C.S&&C.S[c])||[];shadow[c]=(C.shadow&&C.shadow[c])||{}});S.price=(C.S&&C.S.price)||0;SP=C.SP||0;RD.all=1}
+async function start(u,off){ME=u.id;DB=sb||{};var C=lsLoad(ME),pf=null;
+ if(!off&&sb){try{pf=await sb.from('profiles').select('id,username,display_name,is_admin,active');if(pf.error)throw pf.error}catch(e){pf=null}}
+ if(pf){(pf.data||[]).forEach(function(p){PN[p.id]=p.display_name||p.username;if(p.id==ME){ADMIN=p.is_admin?1:0;UN=PN[p.id]}});
+  var me=(pf.data||[]).find(function(p){return p.id==ME});if(!me||!me.active){$('#lg').style.display='grid';$('#lgm').textContent='الحساب لسه مش مفعل. اطلب من المدير يفعله.';DB=null;try{await sb.auth.signOut()}catch(e){}return}}
+ else if(C){PN=C.pn||{};ADMIN=C.admin||0;UN=C.un||'';OFFLINE=1}
+ else{DB=null;$('#lg').style.display='grid';$('#lgm').textContent='مفيش اتصال بالنت، ومفيش بيانات محفوظة على الجهاز لسه.';return}
  $('#hi').textContent='Hi, '+(UN||'');$('#lg').style.display='none';
- try{await loadAll()}catch(e){say('تعذر تحميل البيانات: '+((e&&e.message)||''));return}
- sb.channel('rec').on('postgres_changes',{event:'*',schema:'public',table:'records'},apply).subscribe();
- if(ADMIN){await loadLog();sb.channel('aud').on('postgres_changes',{event:'INSERT',schema:'public',table:'audit_log'},p=>{LOG.unshift(p.new);LOG=LOG.slice(0,300);if(tab=='log')refresh()}).subscribe()}
- tab='home';render()}
+ if(C)restoreC(C);
+ if(!OFFLINE&&sb){
+  if(C){try{await run()}catch(e){markOff(e)}}
+  if(!OFFLINE){try{await loadAll(!!C)}catch(e){if(!C){say('تعذر تحميل البيانات: '+((e&&e.message)||''));return}markOff(e)}}}
+ if(!RD.all){say('تعذر تحميل البيانات');return}
+ if(!OFFLINE){subRT();try{await loadLog()}catch(e){}}
+ lsSave();syncUI();tab='home';render()}
 async function doLogin(){var u=$('#lu').value.trim().toLowerCase(),p=$('#lp').value;$('#lgm').textContent='';
  var r=await sb.auth.signInWithPassword({email:u+EM,password:p});
- if(r.error){$('#lgm').textContent='اسم المستخدم أو كلمة السر غلط';return}
+ if(r.error){$('#lgm').textContent=(!navigator.onLine||/fetch|network/i.test(String(r.error.message||'')+String(r.error.name||'')))?'مفيش اتصال بالنت. أول تسجيل دخول محتاج نت.':'اسم المستخدم أو كلمة السر غلط';return}
  await start(r.data.user)}
 async function boot(){var L=$('#lg');L.style.display='grid';
- if(!window.supabase||CFG.url.indexOf('PASTE')==0){$('#lgm').textContent='لازم تلصق رابط ومفتاح Supabase فى أول الملف (CFG).';return}
- sb=supabase.createClient(CFG.url,CFG.key);
- var r=await sb.auth.getSession();
- if(r.data.session)await start(r.data.session.user);
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&DB)loadAll().then(refresh).catch(()=>{})})}
-function migBox(){return'<div class="mute">'+(DB?(ready()?'🟢 متصل ومتزامن':'جارى الاتصال...'):'⚪ غير متصل')+'</div>'}
+ var C0=null;try{C0=JSON.parse(localStorage.getItem(LK)||'null')}catch(e){}
+ addEventListener('pagehide',lsSave);addEventListener('online',function(){if(DB)syncNow()});addEventListener('offline',syncUI);
+ if(!window.supabase||CFG.url.indexOf('PASTE')==0){if(C0&&C0.uid){sb=null;await start({id:C0.uid},true);setInterval(offTick,15000);return}$('#lgm').textContent='لازم تلصق رابط ومفتاح Supabase فى أول الملف (CFG).';return}
+ sb=supabase.createClient(CFG.url,CFG.key,{global:{fetch:tfetch}});
+ var r=null;try{r=await sb.auth.getSession()}catch(e){r=null}
+ if(r&&r.data&&r.data.session)await start(r.data.session.user);
+ else if(C0&&C0.uid&&(!navigator.onLine||(r&&r.error)))await start({id:C0.uid},true);
+ document.addEventListener('visibilitychange',function(){if(document.hidden)lsSave();else if(DB)syncNow()});
+ setInterval(offTick,15000)}
+function migBox(){return'<div class="mute">'+(DB?(ready()?((OFFLINE||!navigator.onLine)?'🔴 غير متصل · شغال على نسخة الجهاز'+(LASTN?' · '+LASTN+' تغيير مستني الرفع':''):(LASTN?'🟡 بيرفع '+LASTN+' تغيير':'🟢 متصل ومتزامن')):'جارى الاتصال...'):'⚪ غير متصل')+'</div>'}
 function logp(){var AC={INSERT:'إضافة',UPDATE:'تعديل',DELETE:'حذف'};
  return'<h1>سجل العمليات</h1><div class="mute">آخر 300 عملية: مين عمل إيه ومتى. السجل بيتكتب من السيرفر ومحدش يقدر يعدل فيه.</div><div class="box">'+(LOG.length?LOG.map(x=>'<div class="row"><div><b>'+esc(PN[x.user_id]||'؟')+'</b> · '+(AC[x.action]||x.action)+' '+esc(dsc(x.col,x.data||{}))+'</div><div class="mute" style="white-space:nowrap">'+new Date(x.ts).toLocaleString('en-GB',{hour12:false}).replace(',','')+'</div></div>').join(''):'<div class="mute">لا توجد عمليات بعد.</div>')+'</div>'}
 render();boot();
